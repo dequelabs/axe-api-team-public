@@ -4,12 +4,12 @@ A GitHub action that bumps every pinned pnpm version in the repository that runs
 
 It updates these pins, and changes no other file:
 
-- the root `package.json` `packageManager`, keeping a `+sha512.<hash>` suffix with the new version's hash, which Corepack checks
+- the top-level `packageManager` in the root `package.json`, keeping a `+sha512.<hash>` suffix with the new version's hash, which Corepack checks
 - pnpm's own entries in `pnpm-lock.yaml` (`packageManagerDependencies`, `pnpm@<version>` and `@pnpm/exe.<platform>@<version>`), which the new pnpm writes itself
-- `ARG PNPM_VERSION=<version>` defaults, `npm install -g pnpm@<version>` and `npm install --global pnpm@<version>` in files named `Dockerfile`, `*.Dockerfile` or `Dockerfile.*`, at any depth. The command may also be spelled `npm i`, and the flag may come anywhere in it, before or after `pnpm@<version>`
+- `ARG PNPM_VERSION=<version>` defaults, `npm install -g pnpm@<version>` and `npm install --global pnpm@<version>` in files named `Dockerfile`, `*.Dockerfile` or `Dockerfile.*`, at any depth. The command may also be spelled `npm i`, and the flag may come anywhere in it, before or after `pnpm@<version>`. The default and the `pnpm@<version>` argument may be in single or double quotes
 - a literal `version:` on `pnpm/action-setup`, in workflows and in composite actions
 
-A version taken from a variable or an expression, such as `${PNPM_VERSION}` or `${{ … }}`, stays as it is, and so does a `pnpm/action-setup` step with no `version:`.
+A version taken from a variable or an expression, such as `${PNPM_VERSION}` or `${{ … }}`, or followed by one, such as `10.33.0${PNPM_SUFFIX}`, stays as it is, and so does a `pnpm/action-setup` step with no `version:`.
 
 When the new pnpm would change anything else in `pnpm-lock.yaml`, the run fails, naming what changed, and pushes no branch and opens or updates no pull request. For pnpm 12 and later, the run also fails that way when the new pnpm cannot install from the `pnpm-lock.yaml` it would leave. Until a later version passes, bump pnpm by hand, or set `hold-major` to stay on the current major version. A repository whose `pnpm-workspace.yaml` sets `pmOnFail: ignore`, or whose `package.json` sets `"onFail": "ignore"` under `devEngines.packageManager`, fails that way on every run for pnpm 12 and later, because pnpm then never records its version in `pnpm-lock.yaml`, so bump pnpm by hand there. With `hold-major` on pnpm 10 or 11, the run also fails, pushing no branch and opening or updating no pull request, when `pnpm-lock.yaml`'s `packageManagerDependencies` entry names a version other than the chosen one, because pnpm 10 and 11 never make that entry name a new version. Setting the entry's `specifier` and `version` by hand to the version the failure names lets a run that chooses that version through, but the pull request leaves the entry as it is, so each later version in that major needs the same edit.
 

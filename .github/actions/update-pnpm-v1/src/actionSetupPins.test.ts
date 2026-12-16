@@ -146,6 +146,28 @@ describe('findActionSetupPins, with the pins moved by movePins', () => {
       })
     }
 
+    for (const scalar of [
+      '"10.32.\\x31"',
+      '"10.32.\\u0031"',
+      '"10.32.\\\n              1"'
+    ]) {
+      it(`rewrites the whole of a double-quoted version spelled with escapes, ${JSON.stringify(scalar)}, in ${file}`, () => {
+        const before = build(usesFirst(scalar))
+        const start = before.indexOf(scalar) + 1
+
+        assert.equal(movedToB(before, B), build(usesFirst(`"${B}"`)))
+        assert.deepEqual(findActionSetupPins(path, before), [
+          {
+            path,
+            kind: 'actionSetup',
+            version: '10.32.1',
+            start,
+            end: start + scalar.length - 2
+          }
+        ])
+      })
+    }
+
     it(`rewrites the version on a pnpm/action-setup step that lists with: before uses: in ${file}`, () => {
       const before = build(withFirst("'10.32.1'"))
 

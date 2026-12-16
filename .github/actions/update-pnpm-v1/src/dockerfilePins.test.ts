@@ -178,6 +178,21 @@ describe('findDockerfilePins, with the pins moved by movePins', () => {
       'has blanks after the continuation \\',
       'RUN npm install -g \\ \t\n    pnpm@10.33.0',
       '10.33.0'
+    ],
+    [
+      'has pnpm@ in double quotes',
+      'RUN npm install -g "pnpm@10.33.0"',
+      '10.33.0'
+    ],
+    [
+      'has pnpm@ in single quotes, and another flag after it',
+      "RUN npm install --global 'pnpm@11.1.2' --ignore-scripts",
+      '11.1.2'
+    ],
+    [
+      'has another command right after the version',
+      'RUN npm install -g pnpm@10.33.0&& pnpm --version',
+      '10.33.0'
     ]
   ]) {
     it(`rewrites the pnpm@ version of an npm install that ${what}, keeping the rest`, () => {
@@ -249,7 +264,16 @@ describe('findDockerfilePins, with the pins moved by movePins', () => {
     'RUN npm install pnpm@8.6.0 && npm install -g corepack@0.31.0',
     'RUN npm install \\\n    # -g\n    pnpm@8.6.0',
     'RUN npm --global-style install pnpm@8.6.0',
-    'RUN npm -g ls && npm install pnpm@8.6.0'
+    'RUN npm -g ls && npm install pnpm@8.6.0',
+    'RUN npm install -g pnpm@10.33.0${PNPM_SUFFIX}',
+    'RUN npm install -g pnpm@10.33.0-$PNPM_TAG',
+    'RUN npm install -g "pnpm@10.33.0${PNPM_SUFFIX}"',
+    `RUN npm install -g "pnpm@10.33.0'`,
+    'RUN npm install -g pnpm@10.33.0"-rc.1"',
+    'ARG PNPM_VERSION=10.33.0${PNPM_SUFFIX}',
+    'ARG PNPM_VERSION="10.33.0${PNPM_SUFFIX}"',
+    `ARG PNPM_VERSION="10.33.0'`,
+    'ARG PNPM_VERSION=10.33.0;'
   ]) {
     it(`leaves \`${line}\` byte-identical and reports no pin`, () => {
       const content = dockerfile(line)

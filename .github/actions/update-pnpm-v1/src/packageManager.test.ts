@@ -51,6 +51,56 @@ describe('findPackageManagerPin', () => {
       null
     )
   })
+
+  it('reports the root packageManager, not one in a nested object before it', () => {
+    const content =
+      '{"tool":{"packageManager":"pnpm@10.33.0"},"packageManager":"pnpm@12.8.1"}'
+    const start = content.lastIndexOf('pnpm@') + 'pnpm@'.length
+
+    assert.deepEqual(findPackageManagerPin('package.json', content), {
+      path: 'package.json',
+      kind: 'packageManager',
+      version: '12.8.1',
+      start,
+      end: start + '12.8.1'.length
+    })
+  })
+
+  for (const [what, content] of [
+    [
+      'only a nested object',
+      '{\n  "name": "example-app",\n  "tool": { "packageManager": "pnpm@10.33.0" }\n}\n'
+    ],
+    [
+      'only an object in an array',
+      '{\n  "name": "example-app",\n  "tools": [{ "packageManager": "pnpm@10.33.0" }]\n}\n'
+    ],
+    [
+      'only a root value, not a key',
+      '{\n  "name": "packageManager",\n  "description": "pnpm@10.33.0"\n}\n'
+    ]
+  ]) {
+    it(`reports no pin when ${what} names packageManager`, () => {
+      assert.equal(findPackageManagerPin('package.json', content), null)
+    })
+  }
+
+  it('reports the last of duplicate root packageManager keys, as JSON.parse does', () => {
+    const content =
+      '{\n  "packageManager": "pnpm@10.33.0",\n  "packageManager": "pnpm@12.8.1"\n}\n'
+
+    assert.equal(
+      findPackageManagerPin('package.json', content)?.version,
+      JSON.parse(content).packageManager.replace('pnpm@', '')
+    )
+    assert.equal(
+      findPackageManagerPin(
+        'package.json',
+        '{\n  "packageManager": "pnpm@10.33.0",\n  "packageManager": null\n}\n'
+      ),
+      null
+    )
+  })
 })
 
 describe('rewritePackageManager', () => {
@@ -89,6 +139,19 @@ describe('rewritePackageManager', () => {
     )
   })
 
+  it('moves the root packageManager and leaves one in a nested object before it unchanged', () => {
+    const nested = '"tool": { "packageManager": "pnpm@10.33.0+sha512.0123" }'
+
+    assert.equal(
+      rewritePackageManager(
+        PACKAGE_JSON_12_8_1.replace('{', `{\n  ${nested},`),
+        '12.17.0',
+        PNPM_12_17_0_INTEGRITY
+      ),
+      PACKAGE_JSON_12_17_0.replace('{', `{\n  ${nested},`)
+    )
+  })
+
   it('leaves a package.json whose packageManager is not pnpm unchanged', () => {
     assert.equal(
       rewritePackageManager(
@@ -122,6 +185,16 @@ describe('otherHashPackageManager', () => {
       assert.equal(otherHashPackageManager(content), null)
     })
   }
+
+  it('reads the root packageManager, not one in a nested object before it', () => {
+    const sha256 = 'pnpm@9.15.0+sha256.0123456789abcdef'
+    const sha512 = 'pnpm@9.15.0+sha512.0123456789abcdef'
+    const content = (nested: string, root: string) =>
+      `{\n  "tool": { "packageManager": "${nested}" },\n  "packageManager": "${root}"\n}\n`
+
+    assert.equal(otherHashPackageManager(content(sha256, sha512)), null)
+    assert.equal(otherHashPackageManager(content(sha512, sha256)), sha256)
+  })
 })
 
 describe('unsatisfiedPnpmRange', () => {

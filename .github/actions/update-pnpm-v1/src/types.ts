@@ -31,6 +31,10 @@ export interface Pin {
   version: string
   /** Where `version` starts in the file's content. */
   start: number
-  /** Where `version` ends: `content.slice(start, end) === version`. */
+  /**
+   * Where `version` ends. `content.slice(start, end)` is `version`, or, in a
+   * double-quoted YAML scalar, the escapes that spell it, such as
+   * `10.32.\x31`.
+   */
   end: number
 }

@@ -35212,34 +35212,66 @@ function lockfileGuard(before, after) {
 
 // src/packageManager.ts
 var import_semver2 = __toESM(require_semver2(), 1);
-var PACKAGE_MANAGER = /("packageManager"\s*:\s*"pnpm@)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(\+sha512\.[0-9a-f]+)?"/;
+var JSON_TOKEN = /"(?:[^"\\]|\\.)*"|[{}[\]:,]/g;
+var DEPTH = {
+  "{": 1,
+  "[": 1,
+  "}": -1,
+  "]": -1
+};
+function rootPackageManager(content) {
+  let depth = 0;
+  let previous = "";
+  let key = "";
+  let value = null;
+  for (const { 0: token, index } of content.matchAll(JSON_TOKEN)) {
+    if (depth === 1 && token.startsWith('"')) {
+      if (previous !== ":") {
+        key = token;
+        if (key === '"packageManager"') {
+          value = null;
+        }
+      } else if (key === '"packageManager"') {
+        value = { text: token.slice(1, -1), start: index + 1 };
+      }
+    }
+    depth += DEPTH[token] ?? 0;
+    previous = token;
+  }
+  return value;
+}
+var PNPM = /^pnpm@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(\+sha512\.[0-9a-f]+)?$/;
+function rootPnpm(content) {
+  const root = rootPackageManager(content);
+  const match = PNPM.exec(root?.text ?? "");
+  return root && match ? { ...root, version: match[1], hash: match[2] } : null;
+}
 function findPackageManagerPin(path7, content) {
-  const match = PACKAGE_MANAGER.exec(content);
-  if (!match) {
+  const pnpm = rootPnpm(content);
+  if (!pnpm) {
     return null;
   }
-  const start = match.index + match[1].length;
-  const version = match[2];
+  const start = pnpm.start + "pnpm@".length;
   return {
     path: path7,
     kind: "packageManager",
-    version,
+    version: pnpm.version,
     start,
-    end: start + version.length
+    end: start + pnpm.version.length
   };
 }
 function rewritePackageManager(content, version, integrity) {
-  const match = PACKAGE_MANAGER.exec(content);
-  if (!match) {
+  const pnpm = rootPnpm(content);
+  if (!pnpm) {
     return content;
   }
-  const [value, before, , hash] = match;
-  const suffix = hash ? `+sha512.${Buffer.from(integrity.replace(/^sha512-/, ""), "base64").toString("hex")}` : "";
-  return content.slice(0, match.index) + `${before}${version}${suffix}"` + content.slice(match.index + value.length);
+  const suffix = pnpm.hash ? `+sha512.${Buffer.from(integrity.replace(/^sha512-/, ""), "base64").toString("hex")}` : "";
+  return content.slice(0, pnpm.start) + `pnpm@${version}${suffix}` + content.slice(pnpm.start + pnpm.text.length);
 }
-var OTHER_HASH = /"packageManager"\s*:\s*"(pnpm@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+(?!sha512\.[0-9a-f]+")[^"]*)"/;
+var OTHER_HASH = /^pnpm@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+(?!sha512\.[0-9a-f]+$)/;
 function otherHashPackageManager(content) {
-  return OTHER_HASH.exec(content)?.[1] ?? null;
+  const root = rootPackageManager(content);
+  return root && OTHER_HASH.test(root.text) ? root.text : null;
 }
 function unsatisfiedPnpmRange(content, version) {
   const { engines, devEngines } = JSON.parse(
@@ -35276,10 +35308,13 @@ var INLINE_STYLES = /* @__PURE__ */ new Set([
 ]);
 function versionRanges(content) {
   return stepsOf((0, import_yaml3.parseDocument)(content)).filter(import_yaml3.isMap).filter((step) => String(step.get("uses")).startsWith("pnpm/action-setup@")).map((step) => step.getIn(["with", "version"], true)).filter(import_yaml3.isScalar).filter((node) => INLINE_STYLES.has(node.type)).filter((node) => VERSION7.test(String(node.value))).map((node) => {
-    const version = String(node.value);
-    const [offset] = node.range;
-    const start = offset + (node.type === import_yaml3.Scalar.PLAIN ? 0 : 1);
-    return { version, start, end: start + version.length };
+    const [open3, close] = node.range;
+    const quote = node.type === import_yaml3.Scalar.PLAIN ? 0 : 1;
+    return {
+      version: String(node.value),
+      start: open3 + quote,
+      end: close - quote
+    };
   });
 }
 function findActionSetupPins(path7, content) {
@@ -35294,27 +35329,32 @@ function findActionSetupPins(path7, content) {
 var DOCKERFILE = /(?:^|\/)(?:Dockerfile|[^/]+\.Dockerfile|Dockerfile\.[^/]+)$/;
 var GAP = /(?:[ \t]|\\[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/.source;
 var WORD = /[^\s\\;&|#][^\s\\;&|]*/.source;
-var PINS = new RegExp(
-  String.raw`(^[ \t]*(ARG)[ \t]+PNPM_VERSION=["']?|\bnpm(?=(?:${GAP}${WORD})*?${GAP}(?:-g|--global)(?![^\s\\;&|]))(?:${GAP}${WORD})*?${GAP}(?:install|i)(?:${GAP}${WORD})*?${GAP}pnpm@)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`,
+var VERSION8 = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/.source;
+var ARG_PIN = new RegExp(
+  String.raw`(^[ \t]*ARG[ \t]+PNPM_VERSION=(["']?))(${VERSION8})\2(?=${GAP}|$)`,
+  "gm"
+);
+var NPM_PIN = new RegExp(
+  String.raw`(\bnpm(?=(?:${GAP}${WORD})*?${GAP}(?:-g|--global)(?![^\s\\;&|]))(?:${GAP}${WORD})*?${GAP}(?:install|i)(?:${GAP}${WORD})*?${GAP}(["']?)pnpm@)(${VERSION8})\2(?=${GAP}|[;&|]|$)`,
   "gm"
 );
 var COMMENT = /^[ \t]*#.*$/gm;
 function isDockerfile(path7) {
   return DOCKERFILE.test(path7);
 }
+function pinsOf(path7, commands, pattern, kind) {
+  return [...commands.matchAll(pattern)].map((match) => {
+    const [, before, , version] = match;
+    const start = match.index + before.length;
+    return { path: path7, kind, version, start, end: start + version.length };
+  });
+}
 function findDockerfilePins(path7, content) {
   const commands = content.replace(COMMENT, (line) => " ".repeat(line.length));
-  return [...commands.matchAll(PINS)].map((match) => {
-    const [, before, arg, version] = match;
-    const start = match.index + before.length;
-    return {
-      path: path7,
-      kind: arg ? "dockerfileArg" : "npmInstall",
-      version,
-      start,
-      end: start + version.length
-    };
-  });
+  return [
+    ...pinsOf(path7, commands, ARG_PIN, "dockerfileArg"),
+    ...pinsOf(path7, commands, NPM_PIN, "npmInstall")
+  ].sort((a, b) => a.start - b.start);
 }
 
 // src/pnpmLockfile.ts

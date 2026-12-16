@@ -54,11 +54,16 @@ function versionRanges(content: string): Omit<Pin, 'path' | 'kind'>[] {
     .filter(node => INLINE_STYLES.has(node.type))
     .filter(node => VERSION.test(String(node.value)))
     .map(node => {
-      const version = String(node.value)
-      // A quoted scalar's range starts at its opening quote.
-      const [offset] = node.range as Range
-      const start = offset + (node.type === Scalar.PLAIN ? 0 : 1)
-      return { version, start, end: start + version.length }
+      // A quoted scalar's range runs from its opening quote to just past its
+      // closing one. The text between them may spell the version with
+      // escapes, such as `"10.32.\x31"`, so it is longer than the version.
+      const [open, close] = node.range as Range
+      const quote = node.type === Scalar.PLAIN ? 0 : 1
+      return {
+        version: String(node.value),
+        start: open + quote,
+        end: close - quote
+      }
     })
 }
 
