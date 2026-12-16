@@ -1,0 +1,19 @@
+name: 'Update pnpm'
+description: 'Opens one pull request that bumps every pinned pnpm version in the repository to the highest stable pnpm release at least 7 days old'
+inputs:
+  token:
+    description: "Token that commits the bump and opens the pull request (permissions `contents: write` and `pull-requests: write`). Pull requests opened with the default `GITHUB_TOKEN` start no CI, so pass a personal access token or a GitHub App installation token for the pull request's own workflows to run."
+    default: ${{ github.token }}
+    required: false
+  ignore-release-age:
+    description: 'Set to `true` to drop the rule that the chosen pnpm release must be at least 7 days old'
+    required: false
+    default: 'false'
+  hold-major:
+    description: 'Set to `true` to choose only from the major version line the repository is on'
+    required: false
+    default: 'false'
+
+runs:
+  using: 'node24'
+  main: 'dist/index.js'

@@ -280,6 +280,12 @@ importers:
 
   .github/actions/update-axe-core-v1: {}
 
+  .github/actions/update-pnpm-v1:
+    dependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
 packages:
 
   '@actions/core@3.0.1':
@@ -1783,7 +1789,6 @@ snapshots:
 
   yaml@2.2.2: {}
 
-  yaml@2.9.1:
-    optional: true
+  yaml@2.9.1: {}
 
   yocto-queue@0.1.0: {}
